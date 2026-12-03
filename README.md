@@ -2,7 +2,7 @@
 
 Formlet lets you build a form the way you write a doc. Type a title, press `/` to insert questions, publish, and share a short link. Respondents fill the form in without an account, and you see their answers in a table you can export to CSV.
 
-> **Live demo:** _<add Vercel URL here>_
+> **Live demo:** https://tally-mvp-psi.vercel.app
 > **Demo account:** `demo@example.com` / `demo-forms-2026` (comes with two sample forms and four responses). You can also sign up with any email.
 
 ---
