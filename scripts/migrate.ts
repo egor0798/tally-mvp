@@ -1,6 +1,11 @@
 import "./env";
 
 async function main() {
+  if (process.env.VERCEL && !process.env.DATABASE_URL) {
+    throw new Error(
+      "DATABASE_URL is not set. In the Vercel project open Storage → Create Database → Neon, connect it, then redeploy.",
+    );
+  }
   // Import after env is loaded so the DB module sees DATABASE_URL.
   const { getDbHolder } = await import("../src/db");
   const holder = getDbHolder();
