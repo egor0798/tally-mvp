@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db, users } from "@/db";
+import { safeNext } from "@/lib/safe-next";
 import { createSession, destroySession } from "@/lib/session";
 
 export type AuthState = { error?: string; values?: { name?: string; email?: string } } | undefined;
@@ -43,7 +44,7 @@ export async function signup(_prev: AuthState, formData: FormData): Promise<Auth
     .returning({ id: users.id });
 
   await createSession(user.id);
-  redirect("/dashboard");
+  redirect(safeNext(formData.get("next")));
 }
 
 export async function login(_prev: AuthState, formData: FormData): Promise<AuthState> {
@@ -54,10 +55,13 @@ export async function login(_prev: AuthState, formData: FormData): Promise<AuthS
 
   const user = await db.query.users.findFirst({ where: eq(users.email, parsed.data.email) });
   const ok = await bcrypt.compare(parsed.data.password, user?.passwordHash ?? DUMMY_HASH);
-  if (!user || !ok) return { error: "Invalid email or password.", values };
+  if (!user || !ok) {
+    const googleOnly = user && !user.passwordHash;
+    return { error: googleOnly ? "This account uses Google sign-in. Use “Continue with Google”." : "Invalid email or password.", values };
+  }
 
   await createSession(user.id);
-  redirect("/dashboard");
+  redirect(safeNext(formData.get("next")));
 }
 
 export async function logout() {

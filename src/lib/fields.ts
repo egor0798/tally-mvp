@@ -31,6 +31,8 @@ export type FormSettings = {
   submitLabel: string;
   thankYouTitle: string;
   thankYouMessage: string;
+  /** Respondents must sign in, and each account can submit only once. */
+  oneResponsePerUser: boolean;
 };
 
 export type FormContent = {
@@ -47,6 +49,7 @@ export const DEFAULT_SETTINGS: FormSettings = {
   submitLabel: "Submit",
   thankYouTitle: "Thanks for your response!",
   thankYouMessage: "Your answers have been recorded.",
+  oneResponsePerUser: false,
 };
 
 type FieldMeta = {

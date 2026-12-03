@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db, forms, submissions } from "@/db";
 import { DEFAULT_SETTINGS, FIELD_TYPE_KEYS, validateAnswers, type Answers } from "@/lib/fields";
-import { getFormBySlug, getOwnedForm, isUuid } from "@/lib/forms";
+import { getFormBySlug, getOwnedForm, hasSubmitted, isUuid } from "@/lib/forms";
 import { getCurrentUser, requireUser } from "@/lib/session";
 import { newSlug } from "@/lib/slug";
 
@@ -28,6 +28,7 @@ const contentSchema = z.object({
     submitLabel: z.string().max(40),
     thankYouTitle: z.string().max(120),
     thankYouMessage: z.string().max(1000),
+    oneResponsePerUser: z.boolean().default(false),
   }),
 });
 
@@ -123,9 +124,33 @@ export async function submitResponse(slug: string, raw: unknown): Promise<Submit
     return { ok: false, error: "Invalid submission." };
   }
 
+  // "One response per person": must be signed in, and only one submission per account.
+  let userId: string | null = null;
+  if (form.settings.oneResponsePerUser) {
+    const user = await getCurrentUser();
+    if (!user) return { ok: false, error: "Please sign in to submit this form." };
+    if (await hasSubmitted(form.id, user.id)) return { ok: false, error: ALREADY_SUBMITTED };
+    userId = user.id;
+  }
+
   const { answers, errors } = validateAnswers(form.fields, raw as Record<string, unknown>);
   if (Object.keys(errors).length) return { ok: false, errors };
 
-  await db.insert(submissions).values({ formId: form.id, answers: answers satisfies Answers });
+  try {
+    await db.insert(submissions).values({ formId: form.id, answers: answers satisfies Answers, userId });
+  } catch (err) {
+    // Two tabs submitting at once: the unique (form_id, user_id) index rejects the second one.
+    if (userId && isUniqueViolation(err)) return { ok: false, error: ALREADY_SUBMITTED };
+    throw err;
+  }
   return { ok: true };
+}
+
+const ALREADY_SUBMITTED = "You've already responded to this form.";
+
+function isUniqueViolation(err: unknown): boolean {
+  for (let e = err as { code?: string; cause?: unknown } | undefined; e; e = e.cause as typeof e) {
+    if (e.code === "23505") return true;
+  }
+  return false;
 }

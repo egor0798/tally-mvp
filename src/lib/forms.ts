@@ -1,7 +1,7 @@
 import "server-only";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { io } from "next/cache";
-import { db, forms, submissions } from "@/db";
+import { db, forms, submissions, users } from "@/db";
 
 // Every read below hits the database per request. `await io()` tells Cache Components
 // to keep it out of the prerendered shell (DB drivers read the clock internally).
@@ -47,13 +47,30 @@ export async function listFormsForUser(userId: string) {
     .orderBy(desc(forms.updatedAt));
 }
 
+/** Submissions, newest first, with the respondent's email when they were signed in. */
 export async function listSubmissions(formId: string) {
   await io();
   return db
-    .select()
+    .select({
+      id: submissions.id,
+      answers: submissions.answers,
+      createdAt: submissions.createdAt,
+      respondentEmail: users.email,
+    })
     .from(submissions)
+    .leftJoin(users, eq(users.id, submissions.userId))
     .where(eq(submissions.formId, formId))
     .orderBy(desc(submissions.createdAt));
+}
+
+export async function hasSubmitted(formId: string, userId: string) {
+  await io();
+  const [row] = await db
+    .select({ id: submissions.id })
+    .from(submissions)
+    .where(and(eq(submissions.formId, formId), eq(submissions.userId, userId)))
+    .limit(1);
+  return Boolean(row);
 }
 
 export async function countSubmissions(formId: string) {

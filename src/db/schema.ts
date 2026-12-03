@@ -1,4 +1,4 @@
-import { boolean, index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import type { Answers, Field, FormSettings } from "@/lib/fields";
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -7,7 +7,10 @@ export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
   email: text("email").notNull().unique(),
   name: text("name").notNull(),
-  passwordHash: text("password_hash").notNull(),
+  // Null for accounts that only ever signed in with Google.
+  passwordHash: text("password_hash"),
+  // Google's stable account id ("sub" claim).
+  googleId: text("google_id").unique(),
   createdAt: createdAt(),
 });
 
@@ -52,9 +55,15 @@ export const submissions = pgTable(
       .notNull()
       .references(() => forms.id, { onDelete: "cascade" }),
     answers: jsonb("answers").$type<Answers>().notNull(),
+    // Only set on forms with "one response per person" on, which require sign-in.
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
-  (t) => [index("submissions_form_idx").on(t.formId, t.createdAt)],
+  (t) => [
+    index("submissions_form_idx").on(t.formId, t.createdAt),
+    // Enforces one response per person at the DB level (NULLs, i.e. anonymous rows, don't collide).
+    uniqueIndex("submissions_form_user_uq").on(t.formId, t.userId),
+  ],
 );
 
 export type FormRow = typeof forms.$inferSelect;

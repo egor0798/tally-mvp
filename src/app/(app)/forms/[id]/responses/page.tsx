@@ -15,6 +15,7 @@ export default async function ResponsesPage({ params }: PageProps<"/forms/[id]/r
   if (!form) notFound();
   const rows = await listSubmissions(form.id);
   const fields = form.fields;
+  const showRespondent = rows.some((r) => r.respondentEmail);
 
   return (
     <div className="flex flex-1 flex-col">
@@ -84,6 +85,7 @@ export default async function ResponsesPage({ params }: PageProps<"/forms/[id]/r
               <thead className="bg-neutral-50 text-xs text-neutral-500">
                 <tr>
                   <th className="sticky left-0 bg-neutral-50 px-4 py-3 font-medium">Submitted</th>
+                  {showRespondent && <th className="px-4 py-3 font-medium">Respondent</th>}
                   {fields.map((f) => (
                     <th key={f.id} className="max-w-64 px-4 py-3 font-medium">
                       <span className="line-clamp-2">{f.label || "Untitled question"}</span>
@@ -98,6 +100,11 @@ export default async function ResponsesPage({ params }: PageProps<"/forms/[id]/r
                     <td className="sticky left-0 bg-white px-4 py-3 whitespace-nowrap text-neutral-500 group-hover:bg-neutral-50">
                       {formatDate(r.createdAt)}
                     </td>
+                    {showRespondent && (
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        {r.respondentEmail ?? <span className="text-neutral-300">Anonymous</span>}
+                      </td>
+                    )}
                     {fields.map((f) => (
                       <td key={f.id} className="max-w-72 px-4 py-3">
                         <span className="line-clamp-3 whitespace-pre-line">

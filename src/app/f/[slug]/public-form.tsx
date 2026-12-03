@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { submitResponse } from "@/app/actions/forms";
+import { GoogleButton } from "@/components/google-button";
 import {
   RATING_MAX,
   SCALE_MAX,
@@ -21,9 +22,17 @@ type Props = {
   description: string;
   fields: Field[];
   settings: FormSettings;
+  gate: Gate;
 };
 
-export function PublicForm({ slug, preview, title, description, fields, settings }: Props) {
+/** Access state for "one response per person" forms; "open" for regular forms. */
+export type Gate =
+  | { kind: "open" }
+  | { kind: "signin"; googleEnabled: boolean }
+  | { kind: "signed-in"; email: string }
+  | { kind: "already"; email: string };
+
+export function PublicForm({ slug, preview, title, description, fields, settings, gate }: Props) {
   const [values, setValues] = useState<Record<string, Answer>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -71,15 +80,60 @@ export function PublicForm({ slug, preview, title, description, fields, settings
           <div className="text-5xl">✅</div>
           <h1 className="mt-6 text-3xl font-bold tracking-tight">{settings.thankYouTitle}</h1>
           <p className="mt-3 whitespace-pre-line text-neutral-600">{settings.thankYouMessage}</p>
-          <button
-            className="btn-ghost mt-8"
-            onClick={() => {
-              setValues({});
-              setDone(false);
-            }}
-          >
-            Submit another response
-          </button>
+          {gate.kind === "open" && (
+            <button
+              className="btn-ghost mt-8"
+              onClick={() => {
+                setValues({});
+                setDone(false);
+              }}
+            >
+              Submit another response
+            </button>
+          )}
+        </div>
+      </Shell>
+    );
+  }
+
+  const heading = (
+    <>
+      <h1 className="text-4xl font-bold tracking-tight text-balance">{title || "Untitled form"}</h1>
+      {description && <p className="mt-3 whitespace-pre-line text-neutral-600">{description}</p>}
+    </>
+  );
+
+  if (gate.kind === "signin") {
+    const next = `/f/${slug}`;
+    return (
+      <Shell preview={preview}>
+        <div className="pt-16 pb-24">
+          {heading}
+          <div className="mt-12 rounded-2xl border border-neutral-200 p-6 text-center">
+            <div className="text-3xl">🔒</div>
+            <h2 className="mt-3 font-semibold">Sign in to respond</h2>
+            <p className="mt-1 text-sm text-neutral-500">This form accepts one response per person.</p>
+            <div className="mx-auto mt-5 max-w-xs space-y-2">
+              {gate.googleEnabled && <GoogleButton next={next} />}
+              <Link href={`/login?next=${encodeURIComponent(next)}`} className="btn-ghost w-full py-2.5">
+                Log in with email
+              </Link>
+            </div>
+          </div>
+        </div>
+      </Shell>
+    );
+  }
+
+  if (gate.kind === "already") {
+    return (
+      <Shell preview={preview}>
+        <div className="py-24 text-center">
+          <div className="text-5xl">✅</div>
+          <h1 className="mt-6 text-3xl font-bold tracking-tight">You&apos;ve already responded</h1>
+          <p className="mt-3 text-neutral-600">
+            This form accepts one response per person. Your answers from <strong>{gate.email}</strong> are recorded.
+          </p>
         </div>
       </Shell>
     );
@@ -88,8 +142,12 @@ export function PublicForm({ slug, preview, title, description, fields, settings
   return (
     <Shell preview={preview}>
       <form onSubmit={onSubmit} noValidate className="pt-16 pb-24">
-        <h1 className="text-4xl font-bold tracking-tight text-balance">{title || "Untitled form"}</h1>
-        {description && <p className="mt-3 whitespace-pre-line text-neutral-600">{description}</p>}
+        {heading}
+        {gate.kind === "signed-in" && (
+          <p className="mt-4 inline-block rounded-full bg-neutral-100 px-3 py-1 text-xs text-neutral-600">
+            Responding as <strong className="font-medium text-neutral-900">{gate.email}</strong> · one response per person
+          </p>
+        )}
 
         <div className="mt-12 space-y-9">
           {fields.length === 0 && <p className="text-neutral-500">This form has no questions yet.</p>}

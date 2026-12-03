@@ -10,10 +10,19 @@ export async function GET(_req: Request, ctx: RouteContext<"/forms/[id]/response
   if (!form) return new Response("Not found", { status: 404 });
 
   const rows = await listSubmissions(form.id);
-  const header = ["Submitted at (UTC)", ...form.fields.map((f) => f.label || "Untitled question")];
+  const withRespondent = rows.some((r) => r.respondentEmail);
+  const header = [
+    "Submitted at (UTC)",
+    ...(withRespondent ? ["Respondent"] : []),
+    ...form.fields.map((f) => f.label || "Untitled question"),
+  ];
   const lines = [
     header,
-    ...rows.map((r) => [r.createdAt.toISOString(), ...form.fields.map((f) => formatAnswer(r.answers[f.id]))]),
+    ...rows.map((r) => [
+      r.createdAt.toISOString(),
+      ...(withRespondent ? [r.respondentEmail ?? ""] : []),
+      ...form.fields.map((f) => formatAnswer(r.answers[f.id])),
+    ]),
   ].map((cols) => cols.map(csvCell).join(","));
 
   const filename = `${(form.title || "form").replace(/[^\w-]+/g, "_").slice(0, 60)}-responses.csv`;

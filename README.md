@@ -11,12 +11,13 @@ Formlet lets you build a form the way you write a doc. Type a title, press `/` t
 
 | Area | What's there |
 | --- | --- |
-| **Accounts** | Email + password sign-up and login, logout, 30-day sessions |
+| **Accounts** | Email + password sign-up and login, **Continue with Google** (OAuth 2.0 / OpenID Connect with PKCE), logout, 30-day sessions. A Google account is linked automatically to an existing account with the same verified email |
 | **Dashboard** | All your forms with Draft/Published status, question count and response count; create, duplicate, delete |
 | **Editor** | Doc-style canvas: inline title and description, a `/` command menu (search, arrow keys, Enter), a `+` button to insert below any question, change a question's type, required toggle, reorder, duplicate, delete, editable options and placeholders, autosave with a "Saved" indicator and an unsaved-changes guard |
 | **Field types (12)** | Short answer, long answer, email, number, phone, link, date, multiple choice, checkboxes, dropdown, 5-star rating, 0–10 scale |
 | **Publishing** | One-click Publish/Unpublish, short public URL (`/f/k3h9x2mq`), copy-link panel. Drafts are visible only to their owner, as a preview |
 | **Public form** | Clean, mobile-friendly page, client-side validation (required, email/phone/URL/date/number formats), custom submit button text and thank-you screen |
+| **One response per person** | Per-form setting: respondents must sign in (Google or email) and can submit once. After signing in they come straight back to the form; a second visit shows "You've already responded". Their email appears in the responses table and CSV. Enforced by the server and a unique `(form_id, user_id)` index |
 | **Responses** | Table of all submissions, delete a single response, CSV export (UTF-8 with BOM for Excel, guarded against formula injection) |
 
 ## Why these features
@@ -26,6 +27,7 @@ The assignment asks for login and form creation. I treated the MVP as **the smal
 - **Doc-style editor with `/` commands.** This is what makes Tally feel different from Google Forms, so it is the core of the "simplified Tally" brief. I used inline editing rather than a sidebar of settings.
 - **12 field types.** These cover most real forms (contact, feedback, registration, NPS). Each type has server-side validation, so the stored data is clean.
 - **Server-side validation is the source of truth.** The same `validateAnswers()` function runs in the browser for instant feedback and on the server before saving, so the rules can't drift apart.
+- **Google sign-in and one response per person.** One-click sign-in removes the biggest friction in trying the product. It also makes "one response per person" (polls, votes, registrations) possible without asking respondents to create a password.
 - **CSV export.** This is the cheapest way to make the collected data useful (Excel or Sheets) without building analytics.
 - **Left out on purpose:** payments and plans (excluded by the brief), conditional logic, multi-page forms, file uploads, themes, integrations. Each is valuable, but none is needed to prove the core loop.
 
@@ -38,8 +40,8 @@ Browser ──► Next.js 16 (App Router, Server Components, Server Actions) ─
 ```
 
 - **Next.js 16** with Cache Components. Pages are Server Components that read the DB directly, and all mutations are Server Actions. There is no separate API layer.
-- **Auth** is written by hand (and small), not pulled in from a library. Passwords are hashed with bcrypt. A random 256-bit session token goes in an `httpOnly`, `SameSite=Lax` cookie, and only its SHA-256 hash is stored in the `sessions` table, so a DB leak doesn't leak live sessions. Every Server Action and route handler re-checks the session and form ownership (`getOwnedForm(formId, userId)`).
-- **Data model** (4 tables): `users`, `sessions`, `forms` (questions stored as a JSONB array, so the editor saves the whole document at once), `submissions` (answers as JSONB keyed by question id).
+- **Auth** is written by hand (and small), not pulled in from a library. Passwords are hashed with bcrypt. A random 256-bit session token goes in an `httpOnly`, `SameSite=Lax` cookie, and only its SHA-256 hash is stored in the `sessions` table, so a DB leak doesn't leak live sessions. Every Server Action and route handler re-checks the session and form ownership (`getOwnedForm(formId, userId)`). Google sign-in is a small hand-written authorization-code flow with PKCE (`/auth/google` → Google → `/auth/google/callback`). State and the verifier live in a short-lived httpOnly cookie, the ID token's issuer, audience and `email_verified` claims are checked, and it then creates the same kind of session. Post-login redirects (`?next=`) accept only same-site paths.
+- **Data model** (4 tables): `users` (password hash and/or Google id), `sessions`, `forms` (questions stored as a JSONB array, so the editor saves the whole document at once), `submissions` (answers as JSONB keyed by question id, plus the respondent's user id on one-response forms).
 - **Database:** [Neon](https://neon.tech) serverless Postgres in production. Locally, the app uses [PGlite](https://pglite.dev), which is real Postgres compiled to WASM and stored in `.data/`, so `npm run dev` works without installing or configuring a database. Both go through the same Drizzle schema and migrations.
 - **Hosting:** Vercel. `npm run build` applies migrations and seeds the demo account (idempotent) before `next build`.
 
@@ -73,20 +75,21 @@ npm run db:seed      # optional: demo account + sample forms
 npm run dev          # applies migrations, then starts http://localhost:3000
 ```
 
-No `.env` is needed locally. Set `DATABASE_URL` to use a real Postgres/Neon database instead of PGlite.
+No `.env` is needed locally. Set `DATABASE_URL` to use a real Postgres/Neon database instead of PGlite. To enable Google sign-in, set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env.local` (see `.env.example`). Without them the Google button is simply hidden.
 
 ## Deploying (Vercel + Neon)
 
 1. Push the repo to GitHub and import it in Vercel.
 2. In the Vercel project, open **Storage → Create → Neon** and connect it. This sets `DATABASE_URL`.
-3. Deploy. The build runs migrations and creates the demo account.
+3. For Google sign-in: in Google Cloud Console → APIs & Services → Credentials, create an **OAuth client ID (Web application)**. Add `https://<your-domain>/auth/google/callback` (and `http://localhost:3000/auth/google/callback` for local dev) as authorized redirect URIs. Then set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in Vercel → Settings → Environment Variables.
+4. Deploy. The build runs migrations and creates the demo account.
 
 ## What I'd add next
 
 1. **Conditional logic and multi-page forms.** These are Tally's most-used power features.
 2. **Response analytics:** per-question charts (choice distribution, average rating, NPS score) on top of the table.
 3. **Notifications and integrations:** email on new response, webhooks, a Google Sheets sync.
-4. **Abuse protection:** rate limiting on submit and login, a CAPTCHA/honeypot, email verification, and password reset.
+4. **Abuse protection:** rate limiting on submit and login, a CAPTCHA/honeypot, email verification, and password reset. More sign-in providers (Microsoft, Apple, magic link).
 5. **Drag-and-drop reordering, undo/redo,** and a "type to edit" keyboard flow between blocks.
 6. **More fields:** file upload (S3/R2), signature, hidden fields from URL params, payment (Stripe).
 7. **Customisation:** themes and brand colours, custom slugs/domains, embed code (iframe/popup).

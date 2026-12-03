@@ -225,6 +225,20 @@ export function FormEditor({ formId, slug, initialPublished, responses, initialC
             <span className="text-neutral-400 transition group-open:rotate-180">▾</span>
           </summary>
           <div className="space-y-4 border-t border-neutral-200 px-5 py-5">
+            <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-neutral-200 p-3.5 hover:bg-neutral-50">
+              <input
+                type="checkbox"
+                className="mt-0.5 size-4 accent-neutral-900"
+                checked={content.settings.oneResponsePerUser}
+                onChange={(e) => update({ settings: { ...content.settings, oneResponsePerUser: e.target.checked } })}
+              />
+              <span>
+                <span className="block text-sm font-medium">One response per person</span>
+                <span className="block text-xs text-neutral-500">
+                  Respondents must sign in (Google or email) and can submit only once. Their email is shown with each response.
+                </span>
+              </span>
+            </label>
             <SettingInput
               label="Submit button text"
               value={content.settings.submitLabel}
