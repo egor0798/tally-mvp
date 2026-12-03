@@ -77,6 +77,23 @@ npm run dev          # applies migrations, then starts http://localhost:3000
 
 No `.env` is needed locally. Set `DATABASE_URL` to use a real Postgres/Neon database instead of PGlite. To enable Google sign-in, set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env.local` (see `.env.example`). Without them the Google button is simply hidden.
 
+## Tests
+
+```bash
+npm test             # unit tests (Vitest): answer validation rules, safe redirects
+npx playwright install chromium   # once
+npm run test:e2e     # end-to-end tests (Playwright)
+```
+
+The end-to-end suite builds the app and runs it with `next start` on port 3100, against a fresh embedded database in `.data/e2e`. It never touches your dev data, and it can run while `npm run dev` is up. It covers:
+
+- **Auth:** sign up, log out, log in, wrong password and unknown email (same message), case-insensitive email, duplicate sign-up, redirect to login from app pages, off-site `?next=` ignored. Forgot password: emailed link (captured from a test outbox), mismatch error, new password works and the old one doesn't, link is single-use, made-up token rejected.
+- **Forms:** create with several question types and autosave (survives reload, shows on the dashboard), change type, reorder, duplicate, delete, publish/unpublish, owner-only draft preview. Other users get 404 on someone else's editor, responses and CSV export.
+- **Validation:** required fields (errors on each, optional ones silent, errors clear as you type), email/link/phone formats, only valid submissions stored.
+- **One response per person:** sign-in gate hides the questions, sign up or log in from the gate returns to the form, one response per account (including a stale second tab rejected by the server), several accounts each respond once, respondent email in the owner's table, turning the setting off reopens the form.
+
+Google sign-in isn't covered, because it needs real Google accounts.
+
 ## Deploying (Vercel + Neon)
 
 1. Push the repo to GitHub and import it in Vercel.
@@ -95,7 +112,7 @@ No `.env` is needed locally. Set `DATABASE_URL` to use a real Postgres/Neon data
 6. **More fields:** file upload (S3/R2), signature, hidden fields from URL params, payment (Stripe).
 7. **Customisation:** themes and brand colours, custom slugs/domains, embed code (iframe/popup).
 8. **Teams:** workspaces, shared forms, roles.
-9. **Tests:** unit tests for `validateAnswers`, and Playwright end-to-end tests for create → publish → submit → export.
+9. **CI:** run the unit and end-to-end tests on every pull request (GitHub Actions), and add tests for CSV export and the remaining field types.
 
 ## How this was built
 

@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useId } from "react";
 import { requestPasswordReset, type ForgotState } from "@/app/actions/password";
 
 export function ForgotForm() {
+  const uid = useId();
   const [state, action, pending] = useActionState<ForgotState, FormData>(requestPasswordReset, undefined);
 
   if (state?.sent) {
@@ -29,10 +30,10 @@ export function ForgotForm() {
       <p className="mt-1 text-sm text-neutral-500">Enter your email and we&apos;ll send you a link to set a new one.</p>
       <form action={action} className="mt-6 space-y-4">
         <div>
-          <label htmlFor="email" className="label">
+          <label htmlFor={`${uid}-email`} className="label">
             Email
           </label>
-          <input id="email" name="email" type="email" className="input" autoComplete="email" defaultValue={state?.email} required />
+          <input id={`${uid}-email`} name="email" type="email" className="input" autoComplete="email" defaultValue={state?.email} required />
         </div>
         {state?.error && (
           <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">

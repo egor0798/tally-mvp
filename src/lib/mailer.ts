@@ -1,4 +1,5 @@
 import "server-only";
+import { appendFileSync } from "node:fs";
 import nodemailer from "nodemailer";
 
 type Mail = { to: string; subject: string; text: string; html: string };
@@ -11,6 +12,8 @@ export async function sendMail(mail: Mail) {
   const user = process.env.SMTP_USER;
   const pass = process.env.SMTP_PASS;
   if (!user || !pass) {
+    // End-to-end tests read emails from this file (set only by playwright.config.ts).
+    if (process.env.MAIL_OUTBOX_FILE) appendFileSync(process.env.MAIL_OUTBOX_FILE, JSON.stringify(mail) + "\n");
     console.log(`\n[mail] SMTP not configured — would send to ${mail.to}\nSubject: ${mail.subject}\n${mail.text}\n`);
     return;
   }

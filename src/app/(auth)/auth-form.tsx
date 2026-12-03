@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { use, useActionState } from "react";
+import { use, useActionState, useId } from "react";
 import { login, signup, type AuthState } from "@/app/actions/auth";
 import { GoogleButton } from "@/components/google-button";
 
@@ -18,6 +18,8 @@ type Props = {
 };
 
 export function AuthForm({ mode, googleEnabled, searchParams }: Props) {
+  // Unique ids: Next keeps previously visited pages mounted (hidden), so fixed ids like "email" would collide.
+  const uid = useId();
   const sp = use(searchParams);
   const next = typeof sp.next === "string" && sp.next.startsWith("/") && !sp.next.startsWith("//") ? sp.next : undefined;
   const urlError = typeof sp.error === "string" ? GOOGLE_ERRORS[sp.error] : undefined;
@@ -55,18 +57,18 @@ export function AuthForm({ mode, googleEnabled, searchParams }: Props) {
         {next && <input type="hidden" name="next" value={next} />}
         {isSignup && (
           <div>
-            <label htmlFor="name" className="label">
+            <label htmlFor={`${uid}-name`} className="label">
               Name
             </label>
-            <input id="name" name="name" className="input" autoComplete="name" defaultValue={state?.values?.name} required />
+            <input id={`${uid}-name`} name="name" className="input" autoComplete="name" defaultValue={state?.values?.name} required />
           </div>
         )}
         <div>
-          <label htmlFor="email" className="label">
+          <label htmlFor={`${uid}-email`} className="label">
             Email
           </label>
           <input
-            id="email"
+            id={`${uid}-email`}
             name="email"
             type="email"
             className="input"
@@ -77,7 +79,7 @@ export function AuthForm({ mode, googleEnabled, searchParams }: Props) {
         </div>
         <div>
           <div className="flex items-baseline justify-between">
-            <label htmlFor="password" className="label">
+            <label htmlFor={`${uid}-password`} className="label">
               Password
             </label>
             {!isSignup && (
@@ -87,7 +89,7 @@ export function AuthForm({ mode, googleEnabled, searchParams }: Props) {
             )}
           </div>
           <input
-            id="password"
+            id={`${uid}-password`}
             name="password"
             type="password"
             className="input"

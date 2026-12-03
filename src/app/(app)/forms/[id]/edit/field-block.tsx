@@ -37,7 +37,7 @@ export function FieldBlock({ field, index, total, autoFocus, onChange, onRemove,
   };
 
   return (
-    <div className="group/block relative -mx-4 rounded-xl px-4 py-4 transition hover:bg-neutral-50 focus-within:bg-neutral-50">
+    <div data-testid="field-block" className="group/block relative -mx-4 rounded-xl px-4 py-4 transition hover:bg-neutral-50 focus-within:bg-neutral-50">
       {/* Floating toolbar */}
       <div className="absolute -top-3 right-3 z-10 flex items-center gap-0.5 rounded-lg border border-neutral-200 bg-white p-0.5 opacity-0 shadow-sm transition group-hover/block:opacity-100 group-focus-within/block:opacity-100">
         <select
