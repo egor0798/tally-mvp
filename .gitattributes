@@ -1,0 +1,3 @@
+# Raw agent transcript: store byte-for-byte, don't diff it, keep it out of GitHub language stats.
+ai-session-logs/transcript.jsonl -text -diff linguist-generated=true
+ai-session-logs/session-log.md linguist-documentation=true
