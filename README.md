@@ -1,36 +1,98 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Formlet: a minimal Tally-style form builder
 
-## Getting Started
+Formlet lets you build a form the way you write a doc. Type a title, press `/` to insert questions, publish, and share a short link. Respondents fill the form in without an account, and you see their answers in a table you can export to CSV.
 
-First, run the development server:
+> **Live demo:** _<add Vercel URL here>_
+> **Demo account:** `demo@example.com` / `demo-forms-2026` (comes with two sample forms and four responses). You can also sign up with any email.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+---
+
+## What it does
+
+| Area | What's there |
+| --- | --- |
+| **Accounts** | Email + password sign-up and login, logout, 30-day sessions |
+| **Dashboard** | All your forms with Draft/Published status, question count and response count; create, duplicate, delete |
+| **Editor** | Doc-style canvas: inline title and description, a `/` command menu (search, arrow keys, Enter), a `+` button to insert below any question, change a question's type, required toggle, reorder, duplicate, delete, editable options and placeholders, autosave with a "Saved" indicator and an unsaved-changes guard |
+| **Field types (12)** | Short answer, long answer, email, number, phone, link, date, multiple choice, checkboxes, dropdown, 5-star rating, 0–10 scale |
+| **Publishing** | One-click Publish/Unpublish, short public URL (`/f/k3h9x2mq`), copy-link panel. Drafts are visible only to their owner, as a preview |
+| **Public form** | Clean, mobile-friendly page, client-side validation (required, email/phone/URL/date/number formats), custom submit button text and thank-you screen |
+| **Responses** | Table of all submissions, delete a single response, CSV export (UTF-8 with BOM for Excel, guarded against formula injection) |
+
+## Why these features
+
+The assignment asks for login and form creation. I treated the MVP as **the smallest product loop that is actually useful**: *create → publish → collect → read results*. A form builder that can't collect responses can't be tried for real, so I built the whole loop and kept every step simple.
+
+- **Doc-style editor with `/` commands.** This is what makes Tally feel different from Google Forms, so it is the core of the "simplified Tally" brief. I used inline editing rather than a sidebar of settings.
+- **12 field types.** These cover most real forms (contact, feedback, registration, NPS). Each type has server-side validation, so the stored data is clean.
+- **Server-side validation is the source of truth.** The same `validateAnswers()` function runs in the browser for instant feedback and on the server before saving, so the rules can't drift apart.
+- **CSV export.** This is the cheapest way to make the collected data useful (Excel or Sheets) without building analytics.
+- **Left out on purpose:** payments and plans (excluded by the brief), conditional logic, multi-page forms, file uploads, themes, integrations. Each is valuable, but none is needed to prove the core loop.
+
+## How it works
+
+```
+Browser ──► Next.js 16 (App Router, Server Components, Server Actions) ──► Drizzle ORM ──► Postgres
+                                                                                   ├─ Neon (production)
+                                                                                   └─ PGlite (local dev, embedded)
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- **Next.js 16** with Cache Components. Pages are Server Components that read the DB directly, and all mutations are Server Actions. There is no separate API layer.
+- **Auth** is written by hand (and small), not pulled in from a library. Passwords are hashed with bcrypt. A random 256-bit session token goes in an `httpOnly`, `SameSite=Lax` cookie, and only its SHA-256 hash is stored in the `sessions` table, so a DB leak doesn't leak live sessions. Every Server Action and route handler re-checks the session and form ownership (`getOwnedForm(formId, userId)`).
+- **Data model** (4 tables): `users`, `sessions`, `forms` (questions stored as a JSONB array, so the editor saves the whole document at once), `submissions` (answers as JSONB keyed by question id).
+- **Database:** [Neon](https://neon.tech) serverless Postgres in production. Locally, the app uses [PGlite](https://pglite.dev), which is real Postgres compiled to WASM and stored in `.data/`, so `npm run dev` works without installing or configuring a database. Both go through the same Drizzle schema and migrations.
+- **Hosting:** Vercel. `npm run build` applies migrations and seeds the demo account (idempotent) before `next build`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Project layout
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```
+src/
+  app/
+    page.tsx                      landing
+    (auth)/login, (auth)/signup   auth pages (useActionState + Server Actions)
+    (app)/dashboard               form list
+    (app)/forms/[id]/edit         editor (client component, autosave)
+    (app)/forms/[id]/responses    table + /export CSV route handler
+    f/[slug]                      public form
+    actions/auth.ts, forms.ts     all Server Actions (mutations)
+  db/schema.ts, db/index.ts       Drizzle schema; Neon / PGlite driver switch
+  lib/fields.ts                   field types + shared answer validation
+  lib/session.ts                  session cookies, getCurrentUser / requireUser
+  lib/forms.ts                    owner-scoped data access
+scripts/migrate.ts, seed.ts       run on build
+drizzle/                          SQL migrations
+```
 
-## Learn More
+## Running locally
 
-To learn more about Next.js, take a look at the following resources:
+Requires Node 22 or later.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+npm install
+npm run db:seed      # optional: demo account + sample forms
+npm run dev          # applies migrations, then starts http://localhost:3000
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+No `.env` is needed locally. Set `DATABASE_URL` to use a real Postgres/Neon database instead of PGlite.
 
-## Deploy on Vercel
+## Deploying (Vercel + Neon)
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+1. Push the repo to GitHub and import it in Vercel.
+2. In the Vercel project, open **Storage → Create → Neon** and connect it. This sets `DATABASE_URL`.
+3. Deploy. The build runs migrations and creates the demo account.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## What I'd add next
+
+1. **Conditional logic and multi-page forms.** These are Tally's most-used power features.
+2. **Response analytics:** per-question charts (choice distribution, average rating, NPS score) on top of the table.
+3. **Notifications and integrations:** email on new response, webhooks, a Google Sheets sync.
+4. **Abuse protection:** rate limiting on submit and login, a CAPTCHA/honeypot, email verification, and password reset.
+5. **Drag-and-drop reordering, undo/redo,** and a "type to edit" keyboard flow between blocks.
+6. **More fields:** file upload (S3/R2), signature, hidden fields from URL params, payment (Stripe).
+7. **Customisation:** themes and brand colours, custom slugs/domains, embed code (iframe/popup).
+8. **Teams:** workspaces, shared forms, roles.
+9. **Tests:** unit tests for `validateAnswers`, and Playwright end-to-end tests for create → publish → submit → export.
+
+## How this was built
+
+I built this with **Claude Code** (an AI coding agent). I set the scope, the stack and the hosting, and reviewed each step. The agent wrote the code, then ran the app in a browser to test sign-up, the editor, publishing, submission, responses and CSV export, and to check that one user can't open another user's forms. Bugs it caught and fixed during that pass include a Drizzle subquery that counted responses incorrectly, a Cache Components prerender error from reading the clock during render, and mobile toolbar overflow. The session logs are included with the submission.
