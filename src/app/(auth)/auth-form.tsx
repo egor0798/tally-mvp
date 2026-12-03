@@ -76,9 +76,16 @@ export function AuthForm({ mode, googleEnabled, searchParams }: Props) {
           />
         </div>
         <div>
-          <label htmlFor="password" className="label">
-            Password
-          </label>
+          <div className="flex items-baseline justify-between">
+            <label htmlFor="password" className="label">
+              Password
+            </label>
+            {!isSignup && (
+              <Link href="/forgot-password" className="text-xs text-neutral-500 hover:text-neutral-900 hover:underline">
+                Forgot password?
+              </Link>
+            )}
+          </div>
           <input
             id="password"
             name="password"

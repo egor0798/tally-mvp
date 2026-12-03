@@ -11,7 +11,7 @@ Formlet lets you build a form the way you write a doc. Type a title, press `/` t
 
 | Area | What's there |
 | --- | --- |
-| **Accounts** | Email + password sign-up and login, **Continue with Google** (OAuth 2.0 / OpenID Connect with PKCE), logout, 30-day sessions. A Google account is linked automatically to an existing account with the same verified email |
+| **Accounts** | Email + password sign-up and login, **Continue with Google** (OAuth 2.0 / OpenID Connect with PKCE), logout, 30-day sessions. A Google account is linked automatically to an existing account with the same verified email. **Forgot password**: emails a single-use reset link (valid 60 min) through Gmail SMTP. Resetting signs out all other sessions |
 | **Dashboard** | All your forms with Draft/Published status, question count and response count; create, duplicate, delete |
 | **Editor** | Doc-style canvas: inline title and description, a `/` command menu (search, arrow keys, Enter), a `+` button to insert below any question, change a question's type, required toggle, reorder, duplicate, delete, editable options and placeholders, autosave with a "Saved" indicator and an unsaved-changes guard |
 | **Field types (12)** | Short answer, long answer, email, number, phone, link, date, multiple choice, checkboxes, dropdown, 5-star rating, 0–10 scale |
@@ -40,8 +40,8 @@ Browser ──► Next.js 16 (App Router, Server Components, Server Actions) ─
 ```
 
 - **Next.js 16** with Cache Components. Pages are Server Components that read the DB directly, and all mutations are Server Actions. There is no separate API layer.
-- **Auth** is written by hand (and small), not pulled in from a library. Passwords are hashed with bcrypt. A random 256-bit session token goes in an `httpOnly`, `SameSite=Lax` cookie, and only its SHA-256 hash is stored in the `sessions` table, so a DB leak doesn't leak live sessions. Every Server Action and route handler re-checks the session and form ownership (`getOwnedForm(formId, userId)`). Google sign-in is a small hand-written authorization-code flow with PKCE (`/auth/google` → Google → `/auth/google/callback`). State and the verifier live in a short-lived httpOnly cookie, the ID token's issuer, audience and `email_verified` claims are checked, and it then creates the same kind of session. Post-login redirects (`?next=`) accept only same-site paths.
-- **Data model** (4 tables): `users` (password hash and/or Google id), `sessions`, `forms` (questions stored as a JSONB array, so the editor saves the whole document at once), `submissions` (answers as JSONB keyed by question id, plus the respondent's user id on one-response forms).
+- **Auth** is written by hand (and small), not pulled in from a library. Passwords are hashed with bcrypt. A random 256-bit session token goes in an `httpOnly`, `SameSite=Lax` cookie, and only its SHA-256 hash is stored in the `sessions` table, so a DB leak doesn't leak live sessions. Every Server Action and route handler re-checks the session and form ownership (`getOwnedForm(formId, userId)`). Google sign-in is a small hand-written authorization-code flow with PKCE (`/auth/google` → Google → `/auth/google/callback`). State and the verifier live in a short-lived httpOnly cookie, the ID token's issuer, audience and `email_verified` claims are checked, and it then creates the same kind of session. Post-login redirects (`?next=`) accept only same-site paths. Password reset stores only the SHA-256 of the emailed token (like sessions). The token is single-use, expires after 60 minutes, and only the newest one works. Requests are limited to one email per minute per account, and the response is the same whether or not the email is registered. Links are built from the configured production URL, not the request's Host header.
+- **Data model** (5 tables): `users` (password hash and/or Google id), `sessions`, `password_reset_tokens`, `forms` (questions stored as a JSONB array, so the editor saves the whole document at once), `submissions` (answers as JSONB keyed by question id, plus the respondent's user id on one-response forms).
 - **Database:** [Neon](https://neon.tech) serverless Postgres in production. Locally, the app uses [PGlite](https://pglite.dev), which is real Postgres compiled to WASM and stored in `.data/`, so `npm run dev` works without installing or configuring a database. Both go through the same Drizzle schema and migrations.
 - **Hosting:** Vercel. `npm run build` applies migrations and seeds the demo account (idempotent) before `next build`.
 
@@ -82,14 +82,15 @@ No `.env` is needed locally. Set `DATABASE_URL` to use a real Postgres/Neon data
 1. Push the repo to GitHub and import it in Vercel.
 2. In the Vercel project, open **Storage → Create → Neon** and connect it. This sets `DATABASE_URL`.
 3. For Google sign-in: in Google Cloud Console → APIs & Services → Credentials, create an **OAuth client ID (Web application)**. Add `https://<your-domain>/auth/google/callback` (and `http://localhost:3000/auth/google/callback` for local dev) as authorized redirect URIs. Then set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in Vercel → Settings → Environment Variables.
-4. Deploy. The build runs migrations and creates the demo account.
+4. For password-reset emails: turn on 2-Step Verification on a Google account, create an **App Password** (Google Account → Security → App passwords), and set `SMTP_USER` (the Gmail address) and `SMTP_PASS` (the app password) in Vercel. Without them, reset links are only written to the server log.
+5. Deploy. The build runs migrations and creates the demo account.
 
 ## What I'd add next
 
 1. **Conditional logic and multi-page forms.** These are Tally's most-used power features.
 2. **Response analytics:** per-question charts (choice distribution, average rating, NPS score) on top of the table.
 3. **Notifications and integrations:** email on new response, webhooks, a Google Sheets sync.
-4. **Abuse protection:** rate limiting on submit and login, a CAPTCHA/honeypot, email verification, and password reset. More sign-in providers (Microsoft, Apple, magic link).
+4. **Abuse protection:** rate limiting on submit and login, a CAPTCHA/honeypot, email verification. A transactional email service (Resend/Postmark) with its own domain instead of Gmail SMTP. More sign-in providers (Microsoft, Apple, magic link).
 5. **Drag-and-drop reordering, undo/redo,** and a "type to edit" keyboard flow between blocks.
 6. **More fields:** file upload (S3/R2), signature, hidden fields from URL params, payment (Stripe).
 7. **Customisation:** themes and brand colours, custom slugs/domains, embed code (iframe/popup).

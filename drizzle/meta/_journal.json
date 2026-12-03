@@ -15,6 +15,13 @@
       "when": 1796295551198,
       "tag": "0001_google_oauth_one_response",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796298393443,
+      "tag": "0002_password_reset",
+      "breakpoints": true
     }
   ]
 }
